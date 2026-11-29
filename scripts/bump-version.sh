@@ -67,5 +67,5 @@ fs.writeFileSync('$TAURI_CONF', JSON.stringify(conf, null, 2) + '\n');
 echo "Updated to v$VERSION:"
 echo "  - $PACKAGE_JSON"
 echo "  - $CARGO_TOML"
-echo "  - src-tauri/Cargo.lock"
+echo "  - $CARGO_LOCK"
 echo "  - $TAURI_CONF"
