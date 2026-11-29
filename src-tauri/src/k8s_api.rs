@@ -16,7 +16,7 @@ use kube::{
         Api, ApiResource, DeleteParams, DynamicObject, ListParams, ObjectList, Patch, PatchParams,
     },
     config::{Config, InferConfigError, KubeConfigOptions, Kubeconfig, KubeconfigError},
-    runtime::watcher,
+    runtime::{watcher, WatchStreamExt},
     Client,
 };
 use serde::{Deserialize, Serialize};
@@ -1114,15 +1114,16 @@ where
         + 'static,
     <T as kube::Resource>::DynamicType: Default,
 {
-    let stream = watcher(api, watcher::Config::default());
+    let stream = watcher(api, watcher::Config::default()).default_backoff();
 
     tokio::spawn(async move {
         log::info!("Watch stream task started for watch_id: {}", watch_id);
+        let mut error_logged = false;
         futures::pin_mut!(stream);
         while let Some(result) = stream.next().await {
-            log::debug!("Watch stream received event for watch_id: {}", watch_id);
             match result {
                 Ok(event) => {
+                    error_logged = false;
                     use kube::runtime::watcher::Event;
                     let (event_type, resource) = match event {
                         Event::Apply(obj) => ("modified", obj),
@@ -1142,7 +1143,16 @@ where
                     }
                 }
                 Err(e) => {
-                    log::warn!("Watch error (will retry): {}", e);
+                    if error_logged {
+                        log::debug!(
+                            "Watch error (still retrying) for watch_id {}: {}",
+                            watch_id,
+                            e
+                        );
+                    } else {
+                        log::warn!("Watch error (will retry) for watch_id {}: {}", watch_id, e);
+                        error_logged = true;
+                    }
                 }
             }
         }
